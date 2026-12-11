@@ -1,0 +1,23 @@
+name: Gerar APK do Cuttie
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o codigo (sem git)
+        run: |
+          curl -fL -H "Authorization: Bearer ${{ github.token }}" -o src.tar.gz \
+            "https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.ref_name }}"
+          tar xzf src.tar.gz --strip-components=1
+          ls -la
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: chmod +x gradlew && ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - run: mkdir -p saida && cp app/build/outputs/apk/debug/app-debug.apk saida/Cuttie-1.0.0.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cuttie-APK
+          path: saida/Cuttie-1.0.0.apk
