@@ -48,6 +48,17 @@ object I18n {
         "voice_missing" to "Voz não instalada no aparelho.",
         "delete_ask" to "Excluir este cartão?",
         "translate_all" to "Traduzir cartões pendentes"
+        "colors" to "Cores",
+        "palette" to "Paleta de cores",
+        "colors_hint" to "uma cor por idioma",
+        "palette_classic" to "Clássico",
+        "palette_pastel" to "Pastel",
+        "palette_vivid" to "Vivas",
+        "palette_earth" to "Terra",
+        "palette_cool" to "Frias",
+        "pick_color" to "Escolher cor",
+        "back" to "Voltar",
+        "listening" to "falando…",
     )
 
     private val EN = mapOf(
@@ -91,6 +102,17 @@ object I18n {
         "voice_missing" to "Voice not installed on this device.",
         "delete_ask" to "Delete this card?",
         "translate_all" to "Translate pending cards"
+        "colors" to "Colors",
+        "palette" to "Color palette",
+        "colors_hint" to "one color per language",
+        "palette_classic" to "Classic",
+        "palette_pastel" to "Pastel",
+        "palette_vivid" to "Vivid",
+        "palette_earth" to "Earth",
+        "palette_cool" to "Cool",
+        "pick_color" to "Pick a color",
+        "back" to "Back",
+        "listening" to "speaking…",
     )
 
     private val ES = mapOf(
@@ -134,6 +156,17 @@ object I18n {
         "voice_missing" to "Voz no instalada en el dispositivo.",
         "delete_ask" to "¿Eliminar esta tarjeta?",
         "translate_all" to "Traducir tarjetas pendientes"
+        "colors" to "Colores",
+        "palette" to "Paleta de colores",
+        "colors_hint" to "un color por idioma",
+        "palette_classic" to "Clásico",
+        "palette_pastel" to "Pastel",
+        "palette_vivid" to "Vivos",
+        "palette_earth" to "Tierra",
+        "palette_cool" to "Fríos",
+        "pick_color" to "Elegir color",
+        "back" to "Volver",
+        "listening" to "hablando…",
     )
 
     private val FR = mapOf(
@@ -177,6 +210,17 @@ object I18n {
         "voice_missing" to "Voix non installée sur l'appareil.",
         "delete_ask" to "Supprimer cette fiche ?",
         "translate_all" to "Traduire les fiches en attente"
+        "colors" to "Couleurs",
+        "palette" to "Palette de couleurs",
+        "colors_hint" to "une couleur par langue",
+        "palette_classic" to "Classique",
+        "palette_pastel" to "Pastel",
+        "palette_vivid" to "Vives",
+        "palette_earth" to "Terre",
+        "palette_cool" to "Froides",
+        "pick_color" to "Choisir une couleur",
+        "back" to "Retour",
+        "listening" to "parle…",
     )
 
     private val IT = mapOf(
@@ -220,6 +264,17 @@ object I18n {
         "voice_missing" to "Voce non installata sul dispositivo.",
         "delete_ask" to "Eliminare questa scheda?",
         "translate_all" to "Traduci le schede in sospeso"
+        "colors" to "Colori",
+        "palette" to "Palette di colori",
+        "colors_hint" to "un colore per lingua",
+        "palette_classic" to "Classico",
+        "palette_pastel" to "Pastello",
+        "palette_vivid" to "Vivaci",
+        "palette_earth" to "Terra",
+        "palette_cool" to "Freddi",
+        "pick_color" to "Scegli un colore",
+        "back" to "Indietro",
+        "listening" to "parlando…",
     )
 
     private val DE = mapOf(
@@ -263,6 +318,17 @@ object I18n {
         "voice_missing" to "Stimme nicht auf diesem Gerät installiert.",
         "delete_ask" to "Diese Karte löschen?",
         "translate_all" to "Ausstehende Karten übersetzen"
+        "colors" to "Farben",
+        "palette" to "Farbpalette",
+        "colors_hint" to "eine Farbe pro Sprache",
+        "palette_classic" to "Klassisch",
+        "palette_pastel" to "Pastell",
+        "palette_vivid" to "Kräftig",
+        "palette_earth" to "Erdtöne",
+        "palette_cool" to "Kühl",
+        "pick_color" to "Farbe wählen",
+        "back" to "Zurück",
+        "listening" to "spricht…",
     )
 
     private val MAPS = mapOf(

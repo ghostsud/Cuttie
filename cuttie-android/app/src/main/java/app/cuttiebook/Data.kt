@@ -57,11 +57,13 @@ class Prefs {
     var target: String = "pt"
     var rate: Float = 1f
     var gender: String = "auto"       // auto | f | m
+    var palette: String = "classic"   // classic | pastel | vivid | earth | cool
     val colors = mutableMapOf<String, String>()
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("theme", theme); put("compact", compact); put("uiLang", uiLang)
         put("target", target); put("rate", rate.toDouble()); put("gender", gender)
+        put("palette", palette)
         put("colors", JSONObject(colors as Map<*, *>))
     }
 
@@ -73,6 +75,7 @@ class Prefs {
             target = o.optString("target", "pt")
             rate = o.optDouble("rate", 1.0).toFloat()
             gender = o.optString("gender", "auto")
+            palette = o.optString("palette", "classic")
             val c = o.optJSONObject("colors")
             if (c != null) c.keys().forEach { k -> colors[k] = c.optString(k) }
         }
