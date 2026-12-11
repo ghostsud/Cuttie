@@ -87,6 +87,9 @@ class AppState(val ctx: Context) {
     val store = Store(ctx)
     val engine = TranslationEngine()
     val speech = SpeechEngine(ctx)
+    val cloud = Cloud(ctx)
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pushRunnable: Runnable? = null
 
     var cards by mutableStateOf<List<Card>>(emptyList())
     var rev by mutableStateOf(0)
@@ -109,6 +112,7 @@ class AppState(val ctx: Context) {
 
     fun load() {
         cards = store.loadCards()
+        cloud.restore()
         val p = store.loadPrefs()
         theme = p.theme
         compact = p.compact
@@ -136,6 +140,31 @@ class AppState(val ctx: Context) {
         store.saveCards(cards)
         store.savePrefs(toPrefs())
         rev++
+        pushSoon()
+    }
+
+    /** envia para a nuvem 2,5s depois da última mudança */
+    fun pushSoon() {
+        if (cloud.user == null) return
+        pushRunnable?.let { main.removeCallbacks(it) }
+        val r = Runnable { cloud.push(cards) { } }
+        pushRunnable = r
+        main.postDelayed(r, 2500)
+    }
+
+    /** puxa da nuvem, funde com o local e grava */
+    fun syncNow(onDone: (String?) -> Unit) {
+        cloud.pull(cards) { merged, err ->
+            if (merged != null) {
+                cards = merged
+                store.saveCards(cards)
+                rev++
+                cloud.push(cards) { }
+                onDone(null)
+            } else {
+                onDone(err)
+            }
+        }
     }
 
     fun touch() {
@@ -202,10 +231,12 @@ class AppState(val ctx: Context) {
 
     fun delete(card: Card) {
         cards = cards.filter { it.id != card.id }
+        cloud.addTombstone(card.id)
         persist()
     }
 
     fun wipe() {
+        cloud.addTombstones(cards.map { it.id })
         cards = emptyList()
         persist()
         toast(t("wipe_done"))

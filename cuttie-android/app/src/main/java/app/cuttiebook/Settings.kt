@@ -2,6 +2,16 @@ package app.cuttiebook
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -266,26 +276,237 @@ fun HubPanel(
 @Composable
 fun AccountBlock(state: AppState) {
     val p = LocalPal.current
-    OptGroup {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(p.innerChip2),
-                contentAlignment = Alignment.Center
-            ) { Text("☁", fontSize = 15.sp, color = p.ink3) }
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
-                Text(state.t("cloud_off_title"), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.ink)
-                Text(state.t("cloud_off_desc"), fontSize = 11.5.sp, color = p.ink3)
-                Spacer(Modifier.height(2.dp))
-                Text(state.t("sync_native_note"), fontSize = 11.sp, color = p.ink3)
+    val cloud = state.cloud
+    val u = cloud.user
+
+    if (u == null) {
+        OptGroup {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AvatarCircle(text = "?", size = 34)
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(state.t("acc_signed_out"), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.ink)
+                    Text(state.t("acc_signed_out_desc"), fontSize = 11.5.sp, lineHeight = 16.sp, color = p.ink3)
+                }
+            }
+            Divider(p)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GoogleButton(state, Modifier.weight(1f))
+                RowBtn(state.t("acc_email_btn"), modifier = Modifier.weight(1f)) {
+                    // o diálogo é controlado pelo pai via estado local
+                    EmailDialogHolder.open = true
+                }
             }
         }
+    } else {
+        OptGroup {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AvatarCircle(text = (u.name.ifBlank { u.email }).take(1).uppercase(Locale.ROOT), size = 34)
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    if (u.name.isNotBlank()) Text(u.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.ink)
+                    Text(u.email, fontSize = 11.5.sp, color = p.ink3)
+                }
+            }
+            Divider(p)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        when (cloud.status) {
+                            "syncing" -> state.t("sync_working")
+                            "synced" -> state.t("sync_ok")
+                            "error" -> state.t("sync_error")
+                            else -> state.t("sync_idle")
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = when (cloud.status) {
+                            "error" -> p.dangerInk
+                            "synced" -> Color(0xFF3E7A4E)
+                            else -> p.ink3
+                        }
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (cloud.error.isNotBlank() && cloud.status == "error") {
+                        Text(
+                            state.t("err_" + cloud.error).let { if (it.startsWith("err_")) state.t("err_generic") else it },
+                            fontSize = 10.5.sp,
+                            color = p.dangerInk
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RowBtn(state.t("sync_now"), modifier = Modifier.weight(1f)) {
+                        state.syncNow { err ->
+                            if (err != null) state.toast(state.t("sync_error"))
+                        }
+                    }
+                    RowBtn(state.t("acc_signout"), modifier = Modifier.weight(1f)) { state.cloud.signOut() }
+                    RowBtn(state.t("acc_switch"), modifier = Modifier.weight(1f)) {
+                        state.cloud.signOut()
+                        EmailDialogHolder.open = true
+                    }
+                }
+            }
+        }
+    }
+
+    if (EmailDialogHolder.open) {
+        EmailAuthDialog(state) { EmailDialogHolder.open = false }
+    }
+}
+
+/** estado simples do diálogo de e-mail (fora da composição para sobreviver à recomposição) */
+object EmailDialogHolder {
+    var open by mutableStateOf(false)
+}
+
+@Composable
+fun AvatarCircle(text: String, size: Int = 34) {
+    val p = LocalPal.current
+    Box(
+        Modifier.size(size.dp).clip(CircleShape).background(p.innerChip2),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, fontSize = (size * 0.45f).sp, fontWeight = FontWeight.Bold, color = p.ink3)
+    }
+}
+
+@Composable
+fun GoogleButton(state: AppState, modifier: Modifier = Modifier) {
+    val p = LocalPal.current
+    val ctx = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        try {
+            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+            val acc = task.getResult(ApiException::class.java)
+            val token = acc?.idToken
+            if (token.isNullOrBlank()) {
+                state.toast(state.t("err_generic"))
+            } else {
+                state.cloud.signInGoogle(token) { err ->
+                    if (err == null) state.syncNow { }
+                    else state.toast(state.t("err_" + err).let { if (it.startsWith("err_")) state.t("err_generic") else it })
+                }
+            }
+        } catch (e: Exception) {
+            state.toast(state.t("err_generic"))
+        }
+    }
+
+    Box(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(p.btnBg)
+            .clickable {
+                if (CloudCfg.WEB_CLIENT_ID.isBlank()) {
+                    state.toast(state.t("google_setup_needed"))
+                } else {
+                    val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                        .requestIdToken(CloudCfg.WEB_CLIENT_ID)
+                        .requestEmail()
+                        .build()
+                    try {
+                        launcher.launch(GoogleSignIn.getClient(ctx, gso).signInIntent)
+                    } catch (e: Exception) {
+                        state.toast(state.t("err_generic"))
+                    }
+                }
+            }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(state.t("acc_google"), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = p.btnInk, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+fun EmailAuthDialog(state: AppState, onClose: () -> Unit) {
+    val p = LocalPal.current
+    var email by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var erro by remember { mutableStateOf("") }
+
+    fun run(criar: Boolean) {
+        if (busy) return
+        if (email.isBlank() || pass.isBlank()) { erro = state.t("err_invalid_email"); return }
+        busy = true
+        erro = ""
+        val cb: (String?) -> Unit = { err ->
+            busy = false
+            if (err == null) {
+                onClose()
+                state.syncNow { }
+            } else {
+                erro = state.t("err_" + err).let { if (it.startsWith("err_")) state.t("err_generic") else it }
+            }
+        }
+        if (criar) state.cloud.signUpEmail(email.trim(), pass, cb) else state.cloud.signInEmail(email.trim(), pass, cb)
+    }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(state.t("auth_title"), fontFamily = Hand, fontSize = 21.sp) },
+        text = {
+            Column {
+                Text(state.t("email").uppercase(Locale.ROOT), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = p.ink3)
+                Spacer(Modifier.height(5.dp))
+                OutlinedTextValue(value = email, onChange = { email = it })
+                Spacer(Modifier.height(12.dp))
+                Text(state.t("password").uppercase(Locale.ROOT), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = p.ink3)
+                Spacer(Modifier.height(5.dp))
+                OutlinedTextValue(value = pass, onChange = { pass = it }, senha = true)
+                if (erro.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(erro, fontSize = 11.5.sp, color = p.dangerInk)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { run(false) }, enabled = !busy) { Text(state.t("sign_in")) }
+        },
+        dismissButton = {
+            TextButton(onClick = { run(true) }, enabled = !busy) { Text(state.t("sign_up")) }
+        }
+    )
+}
+
+@Composable
+fun OutlinedTextValue(value: String, onChange: (String) -> Unit, senha: Boolean = false) {
+    val p = LocalPal.current
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(p.surface)
+            .border(1.dp, p.line, RoundedCornerShape(12.dp))
+            .padding(horizontal = 11.dp, vertical = 10.dp)
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = TextStyle(fontSize = 15.sp, color = p.ink),
+            cursorBrush = SolidColor(p.ink),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (senha) KeyboardType.Password else KeyboardType.Email
+            ),
+            visualTransformation = if (senha) PasswordVisualTransformation() else VisualTransformation.None,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -642,10 +863,10 @@ fun HubRow(title: String, desc: String?, onClick: () -> Unit) {
 }
 
 @Composable
-fun RowBtn(text: String, fill: Boolean = false, onClick: () -> Unit) {
+fun RowBtn(text: String, modifier: Modifier = Modifier, fill: Boolean = false, onClick: () -> Unit) {
     val p = LocalPal.current
     Box(
-        (if (fill) Modifier.fillMaxWidth() else Modifier)
+        (if (fill) modifier.fillMaxWidth() else modifier)
             .clip(RoundedCornerShape(12.dp))
             .background(p.innerChip2)
             .clickable { onClick() }
