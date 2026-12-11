@@ -80,7 +80,7 @@ class SpeechEngine(context: Context) {
 
     private var tts: TextToSpeech? = null
     private var ready = false
-    private var pending: (() -> Unit)? = null
+    private var pendingAction: (() -> Unit)? = null
     private val appContext = context.applicationContext
 
     fun init() {
@@ -88,29 +88,38 @@ class SpeechEngine(context: Context) {
         tts = TextToSpeech(appContext) { status ->
             ready = status == TextToSpeech.SUCCESS
             if (ready) {
-                tts?.setSpeechRate(1f)
-                pending?.invoke()
-                pending = null
+                runCatching { tts?.setSpeechRate(1f) }
+                val pendente = pendingAction
+                pendingAction = null
+                pendente?.invoke()
             }
         }
     }
 
-    /** fala o texto no idioma indicado */
+    /** fala o texto no idioma indicado, com a velocidade e o timbre escolhidos */
     fun speak(text: String, langCode: String, rate: Float, gender: String,
               onMissingVoice: () -> Unit = {}) {
-        val engine = tts ?: run { onMissingVoice(); return }
-        val action: () -> Unit = {
-            val locale = safeLocale(langCode)
-            val res = engine.setLanguage(locale)
-            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                onMissingVoice()
-            } else {
-                applyVoice(engine, locale, gender)
-                engine.setSpeechRate(rate)
-                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "cuttie")
-            }
+        if (tts == null) init()
+        if (!ready) {
+            // o motor ainda está inicializando: guarda o pedido (a chamada acima vai executá-lo)
+            pendingAction = { doSpeak(tts, text, langCode, rate, gender, onMissingVoice) }
+            return
         }
-        if (ready) action() else { pending = action; init() }
+        doSpeak(tts, text, langCode, rate, gender, onMissingVoice)
+    }
+
+    private fun doSpeak(engine: TextToSpeech?, text: String, langCode: String,
+                        rate: Float, gender: String, onMissingVoice: () -> Unit) {
+        if (engine == null) { onMissingVoice(); return }
+        val locale = safeLocale(langCode)
+        val res = runCatching { engine.setLanguage(locale) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+            onMissingVoice()
+            return
+        }
+        applyVoice(engine, locale, gender)
+        runCatching { engine.setSpeechRate(rate) }
+        runCatching { engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "cuttie") }
     }
 
     private fun safeLocale(code: String): Locale {
@@ -118,12 +127,13 @@ class SpeechEngine(context: Context) {
         return if (loc.language.isNullOrBlank()) Locale.US else loc
     }
 
+    /** tenta achar uma voz do timbre pedido; se não houver, ajusta o tom */
     private fun applyVoice(engine: TextToSpeech, locale: Locale, gender: String) {
         if (gender == "auto") {
+            runCatching { engine.voice = engine.defaultVoice }
             runCatching { engine.setPitch(1f) }
             return
         }
-        // tenta achar uma voz do timbre pedido no aparelho
         val voices: Set<Voice> = runCatching { engine.voices ?: emptySet() }.getOrDefault(emptySet())
         val sameLang = voices.filter { it.locale.language == locale.language }
         val femaleHints = listOf("female", "f-", "#f", "_f", "woman", "fem")
@@ -137,7 +147,6 @@ class SpeechEngine(context: Context) {
         if (chosen != null) {
             runCatching { engine.voice = chosen; engine.setPitch(1f) }
         } else {
-            // sem voz do timbre pedido: ajusta o tom para soar diferente
             runCatching { engine.setPitch(if (gender == "f") 1.18f else 0.82f) }
         }
     }

@@ -52,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -88,28 +89,57 @@ class AppState(val ctx: Context) {
     val speech = SpeechEngine(ctx)
 
     var cards by mutableStateOf<List<Card>>(emptyList())
-    var prefs by mutableStateOf(Prefs())
     var rev by mutableStateOf(0)
+
+    // preferências observáveis: mudar o valor recompõe a tela na hora
+    var theme by mutableStateOf("system")
+    var compact by mutableStateOf(false)
+    var uiLang by mutableStateOf("pt")
+    var target by mutableStateOf("pt")
+    var rate by mutableStateOf(1f)
+    var gender by mutableStateOf("auto")
+    var palette by mutableStateOf("classic")
+    val colorOverrides = mutableStateMapOf<String, String>()
     var kind by mutableStateOf("frase")
     var filter by mutableStateOf("all")
 
-    fun t(key: String) = I18n.t(prefs.uiLang, key)
-    fun t(key: String, n: Int) = I18n.t(prefs.uiLang, key, n)
+    fun t(key: String) = I18n.t(uiLang, key)
+    fun t(key: String, n: Int) = I18n.t(uiLang, key, n)
     fun toast(msg: String) { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() }
 
     fun load() {
         cards = store.loadCards()
-        prefs = store.loadPrefs()
+        val p = store.loadPrefs()
+        theme = p.theme
+        compact = p.compact
+        uiLang = p.uiLang
+        target = p.target
+        rate = p.rate
+        gender = p.gender
+        palette = p.palette
+        colorOverrides.clear()
+        colorOverrides.putAll(p.colors)
+    }
+
+    fun toPrefs(): Prefs = Prefs().apply {
+        theme = this@AppState.theme
+        compact = this@AppState.compact
+        uiLang = this@AppState.uiLang
+        target = this@AppState.target
+        rate = this@AppState.rate
+        gender = this@AppState.gender
+        palette = this@AppState.palette
+        colors.putAll(colorOverrides)
     }
 
     fun persist() {
         store.saveCards(cards)
-        store.savePrefs(prefs)
+        store.savePrefs(toPrefs())
         rev++
     }
 
     fun touch() {
-        store.savePrefs(prefs)
+        store.savePrefs(toPrefs())
         rev++
     }
 
@@ -130,14 +160,14 @@ class AppState(val ctx: Context) {
     }
 
     private fun insert(kindOf: String, text: String, lang: String) {
-        val card = Card.new(kindOf, text, lang, prefs.target)
+        val card = Card.new(kindOf, text, lang, target)
         cards = (listOf(card) + cards).sortedByDescending { it.ts }
         persist()
         translateCard(card)
     }
 
     fun translateCard(card: Card) {
-        val to = prefs.target
+        val to = target
         if (card.lang == to) {
             cards = cards.map { if (it.id == card.id) it.copy(translation = it.text) else it }
             persist()
@@ -182,7 +212,7 @@ class AppState(val ctx: Context) {
     }
 
     fun say(card: Card) {
-        speech.speak(card.text, card.lang, prefs.rate, prefs.gender) {
+        speech.speak(card.text, card.lang, rate, gender) {
             toast(t("voice_missing"))
         }
     }
@@ -240,7 +270,7 @@ fun CuttieApp() {
     var settingsOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Card?>(null) }
 
-    CuttieTheme(state.prefs.theme, systemDark) {
+    CuttieTheme(state.theme, systemDark) {
         val p = LocalPal.current
         Column(Modifier.fillMaxSize().background(p.desk).systemBarsPadding()) {
             AppBar(state, onSettings = { settingsOpen = true })
@@ -403,7 +433,7 @@ fun DashedRule(color: Color, thickness: Int = 2, dash: Float = 6f, gap: Float = 
 @Composable
 fun AppBar(state: AppState, onSettings: () -> Unit) {
     val p = LocalPal.current
-    val dark = pal(state.prefs.theme, isSystemInDarkTheme()).dark
+    val dark = pal(state.theme, isSystemInDarkTheme()).dark
     Column(
         Modifier
             .fillMaxWidth()
@@ -426,7 +456,7 @@ fun AppBar(state: AppState, onSettings: () -> Unit) {
                     modifier = Modifier.weight(1f)
                 )
                 ThemeSwitch(dark) {
-                    state.prefs.theme = if (dark) "light" else "dark"
+                    state.theme = if (dark) "light" else "dark"
                     state.touch()
                 }
                 Spacer(Modifier.width(8.dp))
@@ -496,7 +526,7 @@ fun RoundIcon(onClick: () -> Unit, content: @Composable () -> Unit) {
 @Composable
 fun Filters(state: AppState) {
     val p = LocalPal.current
-    val colors = langColors(state.langs(), state.prefs.palette, state.prefs.colors)
+    val colors = langColors(state.langs(), state.palette, state.colorOverrides)
     val langs = state.langs()
     Column(Modifier.fillMaxWidth().background(p.desk)) {
         LazyRow(
@@ -566,8 +596,8 @@ fun Chip(
 fun ListArea(state: AppState, onEdit: (Card) -> Unit, onAdd: () -> Unit) {
     val p = LocalPal.current
     val items = state.visible()
-    val colors = langColors(state.langs(), state.prefs.palette, state.prefs.colors)
-    val compact = state.prefs.compact
+    val colors = langColors(state.langs(), state.palette, state.colorOverrides)
+    val compact = state.compact
 
     if (items.isEmpty()) {
         Column(
@@ -1087,432 +1117,6 @@ fun EditSheet(state: AppState, card: Card, onClose: () -> Unit) {
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) { Text(state.t("cancel")) }
             }
-        )
-    }
-}
-
-/* ==========================================================
-   Folha: configurações (com sub-tela de cores)
-   ========================================================== */
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SettingsSheet(state: AppState, onClose: () -> Unit) {
-    val p = LocalPal.current
-    val ctx = LocalContext.current
-    var view by remember { mutableStateOf("main") }
-    var pickerTarget by remember { mutableStateOf<String?>(null) }
-
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(state.exportText()) }
-                state.toast(state.t("exported", state.cards.size))
-            }.onFailure { state.toast(state.t("invalid_file")) }
-        }
-    }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                val raw = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-                state.importText(raw)
-            }.onFailure { state.toast(state.t("invalid_file")) }
-        }
-    }
-
-    Column(Modifier.fillMaxWidth()) {
-        // cabeçalho fixo
-        Row(
-            Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (view != "main") {
-                Text(
-                    "‹",
-                    fontSize = 22.sp,
-                    color = p.ink,
-                    modifier = Modifier.clip(CircleShape).clickable { view = "main" }.padding(horizontal = 8.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-            }
-            Text(
-                if (view == "colors") state.t("colors") else state.t("settings"),
-                fontFamily = Hand, fontSize = 23.sp, color = p.ink,
-                modifier = Modifier.weight(1f)
-            )
-            RoundIcon(onClick = onClose) {
-                Icon(Icons.Filled.Close, contentDescription = state.t("close"), tint = p.ink, modifier = Modifier.size(15.dp))
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
-
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 520.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
-                .padding(top = 4.dp, bottom = 24.dp)
-        ) {
-            if (view == "main") {
-                SectionTitle(state.t("appearance"))
-                SegRow(
-                    options = listOf(
-                        state.t("theme_light") to (state.prefs.theme == "light"),
-                        state.t("theme_dark") to (state.prefs.theme == "dark"),
-                        state.t("theme_system") to (state.prefs.theme == "system")
-                    )
-                ) { idx ->
-                    state.prefs.theme = listOf("light", "dark", "system")[idx]
-                    state.touch()
-                }
-
-                Spacer(Modifier.height(8.dp))
-                OptGroup {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(state.t("compact"), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.ink)
-                            Text(state.t("compact_hint"), fontSize = 11.5.sp, color = p.ink3)
-                        }
-                        Switch(
-                            checked = state.prefs.compact,
-                            onCheckedChange = { state.prefs.compact = it; state.touch() },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = p.btnInk,
-                                checkedTrackColor = p.btnBg,
-                                uncheckedThumbColor = p.surface,
-                                uncheckedTrackColor = p.innerChip
-                            )
-                        )
-                    }
-                }
-
-                SectionTitle(state.t("languages"))
-                OptGroup {
-                    ValueRow(state.t("ui_lang"), I18n.langName(state.prefs.uiLang)) { pickerTarget = "ui" }
-                    Divider(p)
-                    ValueRow(state.t("card_translation"), I18n.langName(state.prefs.target)) { pickerTarget = "target" }
-                }
-
-                SectionTitle(state.t("voice"))
-                SegRow(
-                    options = listOf(
-                        state.t("slow") to (state.prefs.rate < 0.9f),
-                        state.t("normal") to (state.prefs.rate in 0.9f..1.1f),
-                        state.t("fast") to (state.prefs.rate > 1.1f)
-                    )
-                ) { idx ->
-                    state.prefs.rate = listOf(0.65f, 1f, 1.45f)[idx]
-                    state.touch()
-                }
-                Spacer(Modifier.height(6.dp))
-                SegRow(
-                    options = listOf(
-                        state.t("auto") to (state.prefs.gender == "auto"),
-                        state.t("feminine") to (state.prefs.gender == "f"),
-                        state.t("masculine") to (state.prefs.gender == "m")
-                    )
-                ) { idx ->
-                    state.prefs.gender = listOf("auto", "f", "m")[idx]
-                    state.touch()
-                }
-
-                SectionTitle(state.t("colors"))
-                HubRow(
-                    title = state.t("colors"),
-                    desc = state.t("colors_hint"),
-                    onClick = { view = "colors" }
-                )
-
-                SectionTitle(state.t("data"))
-                Text(
-                    "${state.cards.size} " + state.t("cards"),
-                    fontSize = 11.5.sp, color = p.ink3, modifier = Modifier.padding(bottom = 8.dp)
-                )
-                HubRow(state.t("export"), null) { exportLauncher.launch("cuttie-cartoes.json") }
-                HubRow(state.t("import"), null) {
-                    importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                }
-                HubRow(state.t("translate_all"), null) { state.translatePending() }
-
-                var confirmWipe by remember { mutableStateOf(false) }
-                Spacer(Modifier.height(8.dp))
-                GhostButton(state.t("wipe"), modifier = Modifier.fillMaxWidth(), danger = true) { confirmWipe = true }
-                if (confirmWipe) {
-                    AlertDialog(
-                        onDismissRequest = { confirmWipe = false },
-                        title = { Text(state.t("wipe_ask")) },
-                        confirmButton = {
-                            TextButton(onClick = { state.wipe(); confirmWipe = false }) { Text(state.t("delete")) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { confirmWipe = false }) { Text(state.t("cancel")) }
-                        }
-                    )
-                }
-
-                SectionTitle(state.t("about"))
-                Text("Cuttie · " + state.t("version") + " 1.1.1", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = p.ink)
-                Spacer(Modifier.height(3.dp))
-                Text(state.t("offline"), fontSize = 11.5.sp, color = p.ink3)
-                Spacer(Modifier.height(6.dp))
-                Text(state.t("about_body"), fontSize = 12.sp, lineHeight = 17.sp, color = p.ink2)
-                Spacer(Modifier.height(6.dp))
-                Text(state.t("about_meaning"), fontSize = 8.sp, letterSpacing = 0.4.sp, color = p.ink3)
-            } else {
-                ColorsView(state)
-            }
-        }
-    }
-
-    val target = pickerTarget
-    if (target != null) {
-        LangPicker(
-            state = state,
-            allowAuto = false,
-            current = if (target == "ui") state.prefs.uiLang else state.prefs.target,
-            onPick = { lang ->
-                if (target == "ui") state.prefs.uiLang = lang else state.prefs.target = lang
-                state.touch()
-                pickerTarget = null
-            },
-            onClose = { pickerTarget = null }
-        )
-    }
-}
-
-@Composable
-fun ColorsView(state: AppState) {
-    val p = LocalPal.current
-    var picking by remember { mutableStateOf<String?>(null) }
-    Text(
-        state.t("palette"),
-        fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp,
-        color = p.ink3, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp)
-    )
-    val nomes = listOf("classic", "pastel", "vivid", "earth", "cool")
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        nomes.chunked(2).forEach { par ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                par.forEach { nome ->
-                    PaletteCard(
-                        name = state.t("palette_" + nome),
-                        colors = poolOf(nome),
-                        selected = state.prefs.palette == nome,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        state.prefs.palette = nome
-                        state.prefs.colors.clear()
-                        state.touch()
-                    }
-                }
-                if (par.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-
-    val langs = state.langs()
-    val colors = langColors(langs, state.prefs.palette, state.prefs.colors)
-    Text(
-        state.t("colors").uppercase(Locale.ROOT),
-        fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp,
-        color = p.ink3, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp)
-    )
-    if (langs.isEmpty()) {
-        Text(state.t("colors_hint"), fontSize = 11.5.sp, color = p.ink3, modifier = Modifier.padding(top = 6.dp))
-    }
-    langs.forEach { code ->
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Flag(code)
-            Spacer(Modifier.width(9.dp))
-            Text(I18n.langName(code), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.ink, modifier = Modifier.weight(1f))
-            Box(
-                Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors[code] ?: Color.White)
-                    .border(1.5.dp, p.emptyBorder, RoundedCornerShape(10.dp))
-                    .clickable { picking = code }
-            )
-        }
-    }
-
-    val alvo = picking
-    if (alvo != null) {
-        val pool = poolOf(state.prefs.palette)
-        AlertDialog(
-            onDismissRequest = { picking = null },
-            title = { Text(state.t("pick_color")) },
-            text = {
-                Column {
-                    pool.chunked(5).forEach { linha ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 5.dp)) {
-                            linha.forEach { c ->
-                                Box(
-                                    Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(c)
-                                        .border(1.5.dp, p.emptyBorder, RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            state.prefs.colors[alvo] = hexOf(c)
-                                            state.touch()
-                                            picking = null
-                                        }
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { picking = null }) { Text(state.t("close")) }
-            }
-        )
-    }
-}
-
-@Composable
-fun PaletteCard(name: String, colors: List<Color>, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val p = LocalPal.current
-    Column(
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) p.innerChip2 else Color.Transparent)
-            .border(1.5.dp, if (selected) p.btnBg else p.emptyBorder, RoundedCornerShape(12.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 9.dp)
-    ) {
-        Text(
-            name,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (selected) p.ink else p.ink2
-        )
-        Spacer(Modifier.height(6.dp))
-        Row {
-            colors.take(5).forEach { c ->
-                Box(Modifier.padding(end = 2.dp).size(8.dp, 15.dp).clip(RoundedCornerShape(2.dp)).background(c))
-            }
-        }
-    }
-}
-
-/* ==========================================================
-   Componentes de configurações
-   ========================================================== */
-
-@Composable
-fun SectionTitle(text: String) {
-    val p = LocalPal.current
-    Text(
-        text.uppercase(Locale.ROOT),
-        fontSize = 9.5.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.1.sp,
-        color = p.ink3,
-        modifier = Modifier.padding(top = 18.dp, bottom = 8.dp)
-    )
-}
-
-@Composable
-fun SegRow(options: List<Pair<String, Boolean>>, onPick: (Int) -> Unit) {
-    val p = LocalPal.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(p.innerChip2)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        options.forEachIndexed { idx, (label, selected) ->
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(if (selected) p.segOn else Color.Transparent)
-                    .clickable { onPick(idx) }
-                    .padding(vertical = 10.dp, horizontal = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    label,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (selected) p.ink else p.ink2,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun OptGroup(content: @Composable () -> Unit) {
-    val p = LocalPal.current
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(p.surface)
-            .border(1.dp, p.line, RoundedCornerShape(16.dp))
-    ) { content() }
-}
-
-@Composable
-fun Divider(p: Pal) {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
-}
-
-@Composable
-fun ValueRow(label: String, value: String, onClick: () -> Unit) {
-    val p = LocalPal.current
-    Row(
-        Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.ink, modifier = Modifier.weight(1f))
-        Text(value, fontSize = 12.5.sp, color = p.ink3)
-        Spacer(Modifier.width(6.dp))
-        Text("›", fontSize = 16.sp, color = p.ink3)
-    }
-}
-
-@Composable
-fun HubRow(title: String, desc: String?, onClick: () -> Unit) {
-    val p = LocalPal.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(p.surface)
-            .border(1.dp, p.line, RoundedCornerShape(16.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 13.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = p.ink)
-            if (desc != null) Text(desc, fontSize = 11.5.sp, color = p.ink3)
-        }
-        Icon(
-            Icons.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = p.ink3,
-            modifier = Modifier.size(18.dp)
         )
     }
 }
