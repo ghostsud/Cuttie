@@ -47,7 +47,7 @@ object I18n {
         "invalid_file" to "Arquivo inválido — use um backup do Cuttie.",
         "voice_missing" to "Voz não instalada no aparelho.",
         "delete_ask" to "Excluir este cartão?",
-        "translate_all" to "Traduzir cartões pendentes"
+        "translate_all" to "Traduzir cartões pendentes",
         "colors" to "Cores",
         "palette" to "Paleta de cores",
         "colors_hint" to "uma cor por idioma",
@@ -101,7 +101,7 @@ object I18n {
         "invalid_file" to "Invalid file — use a Cuttie backup.",
         "voice_missing" to "Voice not installed on this device.",
         "delete_ask" to "Delete this card?",
-        "translate_all" to "Translate pending cards"
+        "translate_all" to "Translate pending cards",
         "colors" to "Colors",
         "palette" to "Color palette",
         "colors_hint" to "one color per language",
@@ -155,7 +155,7 @@ object I18n {
         "invalid_file" to "Archivo inválido — usa una copia de Cuttie.",
         "voice_missing" to "Voz no instalada en el dispositivo.",
         "delete_ask" to "¿Eliminar esta tarjeta?",
-        "translate_all" to "Traducir tarjetas pendientes"
+        "translate_all" to "Traducir tarjetas pendientes",
         "colors" to "Colores",
         "palette" to "Paleta de colores",
         "colors_hint" to "un color por idioma",
@@ -209,7 +209,7 @@ object I18n {
         "invalid_file" to "Fichier invalide — utilisez une sauvegarde Cuttie.",
         "voice_missing" to "Voix non installée sur l'appareil.",
         "delete_ask" to "Supprimer cette fiche ?",
-        "translate_all" to "Traduire les fiches en attente"
+        "translate_all" to "Traduire les fiches en attente",
         "colors" to "Couleurs",
         "palette" to "Palette de couleurs",
         "colors_hint" to "une couleur par langue",
@@ -263,7 +263,7 @@ object I18n {
         "invalid_file" to "File non valido — usa un backup di Cuttie.",
         "voice_missing" to "Voce non installata sul dispositivo.",
         "delete_ask" to "Eliminare questa scheda?",
-        "translate_all" to "Traduci le schede in sospeso"
+        "translate_all" to "Traduci le schede in sospeso",
         "colors" to "Colori",
         "palette" to "Palette di colori",
         "colors_hint" to "un colore per lingua",
@@ -317,7 +317,7 @@ object I18n {
         "invalid_file" to "Ungültige Datei - bitte eine Cuttie-Sicherung verwenden.",
         "voice_missing" to "Stimme nicht auf diesem Gerät installiert.",
         "delete_ask" to "Diese Karte löschen?",
-        "translate_all" to "Ausstehende Karten übersetzen"
+        "translate_all" to "Ausstehende Karten übersetzen",
         "colors" to "Farben",
         "palette" to "Farbpalette",
         "colors_hint" to "eine Farbe pro Sprache",

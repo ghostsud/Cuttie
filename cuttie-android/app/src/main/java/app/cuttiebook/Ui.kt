@@ -65,7 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.StrokeCap
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1260,7 +1260,7 @@ fun SettingsSheet(state: AppState, onClose: () -> Unit) {
                 }
 
                 SectionTitle(state.t("about"))
-                Text("Cuttie · " + state.t("version") + " 1.1.0", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = p.ink)
+                Text("Cuttie · " + state.t("version") + " 1.1.1", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = p.ink)
                 Spacer(Modifier.height(3.dp))
                 Text(state.t("offline"), fontSize = 11.5.sp, color = p.ink3)
                 Spacer(Modifier.height(6.dp))
