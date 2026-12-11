@@ -10,28 +10,37 @@ jobs:
             "https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.ref_name }}"
           tar xzf repo.tar.gz --strip-components=1
           rm -f repo.tar.gz
-          echo "--- arquivos no repositorio ---"
+          echo "--- repositorio ---"
           ls -la
-      - name: Encontrar o projeto (extrai o zip se necessario)
+      - name: Encontrar o projeto
         run: |
           if [ ! -f gradlew ]; then
-            Z=$(find . -name '*.zip' -size +10k | head -1)
+            G=$(find . -maxdepth 4 -name gradlew -type f | head -1)
+            if [ -n "$G" ]; then
+              P=$(dirname "$G")
+              echo "Projeto encontrado em: $P"
+              cp -r "$P"/. ./
+            fi
+          fi
+          if [ ! -f gradlew ]; then
+            Z=$(find . -maxdepth 4 -name '*.zip' -size +10k | head -1)
             if [ -n "$Z" ]; then
               echo "Extraindo $Z"
               unzip -q -o "$Z" -d /tmp/proj
-              if [ -d /tmp/proj/cuttie-android ]; then
-                cp -r /tmp/proj/cuttie-android/. ./
-              else
-                cp -r /tmp/proj/. ./
+              G=$(find /tmp/proj -maxdepth 4 -name gradlew -type f | head -1)
+              if [ -n "$G" ]; then
+                P=$(dirname "$G")
+                cp -r "$P"/. ./
               fi
             fi
           fi
-          echo "--- arquivos depois ---"
+          echo "--- projeto ---"
           ls -la
           if [ ! -f gradlew ]; then
-            echo "::error::Projeto nao encontrado. Suba o arquivo CuttieProjetoAndroid.zip na raiz do repositorio (Add file > Upload files)."
+            echo "::error::Nao achei o projeto (gradlew). Suba a pasta cuttie-android ou o CuttieProjetoAndroid.zip no repositorio."
             exit 1
           fi
+          test -d app && echo "pasta app: OK" || echo "::warning::pasta app nao encontrada"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
