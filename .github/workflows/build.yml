@@ -4,12 +4,34 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Baixar o codigo (sem git)
+      - name: Baixar o repositorio
         run: |
-          curl -fL -H "Authorization: Bearer ${{ github.token }}" -o src.tar.gz \
+          curl -fL -H "Authorization: Bearer ${{ github.token }}" -o repo.tar.gz \
             "https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.ref_name }}"
-          tar xzf src.tar.gz --strip-components=1
+          tar xzf repo.tar.gz --strip-components=1
+          rm -f repo.tar.gz
+          echo "--- arquivos no repositorio ---"
           ls -la
+      - name: Encontrar o projeto (extrai o zip se necessario)
+        run: |
+          if [ ! -f gradlew ]; then
+            Z=$(find . -name '*.zip' -size +10k | head -1)
+            if [ -n "$Z" ]; then
+              echo "Extraindo $Z"
+              unzip -q -o "$Z" -d /tmp/proj
+              if [ -d /tmp/proj/cuttie-android ]; then
+                cp -r /tmp/proj/cuttie-android/. ./
+              else
+                cp -r /tmp/proj/. ./
+              fi
+            fi
+          fi
+          echo "--- arquivos depois ---"
+          ls -la
+          if [ ! -f gradlew ]; then
+            echo "::error::Projeto nao encontrado. Suba o arquivo CuttieProjetoAndroid.zip na raiz do repositorio (Add file > Upload files)."
+            exit 1
+          fi
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -21,7 +43,6 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SM" ] || SM=$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
-          echo "sdkmanager: $SM"
           yes | "$SM" --licenses > /dev/null 2>&1 || true
           "$SM" "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null || true
           echo "sdk.dir=$SDK" > local.properties
